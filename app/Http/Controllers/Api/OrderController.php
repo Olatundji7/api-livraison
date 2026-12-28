@@ -22,6 +22,7 @@ class OrderController extends Controller
         $validator = Validator::make($request->all(), [
             'driver_id' => ['prohibited'],
             'type' => ['required', Rule::in(['livraison', 'course_personnelle'])],
+            'pickup_address' => [$type === 'livraison' ? 'required' : 'nullable', 'string', 'max:255'],
             'destination_address' => ['nullable', 'string', 'max:255'],
             'destination_latitude' => ['required', 'numeric', 'between:-90,90'],
             'destination_longitude' => ['required', 'numeric', 'between:-180,180'],
@@ -65,7 +66,9 @@ class OrderController extends Controller
                 'driver_id' => null,
                 'type' => $data['type'],
                 'status' => 'en_attente',
-                'pickup_address' => null,
+                // Pour une récupération de colis, le lieu saisi par le client
+                // est une consigne textuelle destinée au livreur (pas une adresse GPS).
+                'pickup_address' => $data['pickup_address'] ?? null,
                 'pickup_latitude' => null,
                 'pickup_longitude' => null,
                 'destination_address' => $data['destination_address'] ?? null,

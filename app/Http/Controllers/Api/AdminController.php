@@ -209,13 +209,17 @@ class AdminController extends Controller
     public function approveOrder(Request $request, Order $order, \App\Services\PricingService $pricing)
     {
         $data = Validator::make($request->all(), [
-            'product_price' => ['nullable', 'integer', 'min:1', 'max:100000000'],
-            'price' => ['nullable', 'integer', 'min:1', 'max:100000000'], // compatibilité ancienne app
+            // Le montant produit peut être nul pour une simple récupération de colis.
+            'product_price' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            'price' => ['nullable', 'integer', 'min:0', 'max:100000000'], // compatibilité ancienne app
             'delivery_fee' => ['sometimes', 'integer', 'min:0', 'max:100000000'], // montant final saisi par l'administrateur
         ])->validate();
-        $productPrice = (int) ($data['product_price'] ?? $data['price'] ?? 0);
-        if ($productPrice < 1) {
-            return response()->json(['message' => 'Le prix du produit est obligatoire.'], 422);
+        $isPersonalCourse = $order->type === 'course_personnelle';
+        $productPrice = $isPersonalCourse
+            ? (int) ($data['product_price'] ?? $data['price'] ?? 0)
+            : 0;
+        if ($isPersonalCourse && $productPrice < 1) {
+            return response()->json(['message' => 'Le prix de la commande est obligatoire pour une course personnelle.'], 422);
         }
         if ($order->destination_latitude === null || $order->destination_longitude === null) {
             return response()->json(['message' => 'La destination GPS du client est obligatoire pour calculer les frais.'], 422);
@@ -239,10 +243,10 @@ class AdminController extends Controller
             if ($locked->payment_status === 'paye') return ['ok' => false, 'status' => 409, 'message' => 'Cette commande est déjà payée.'];
             if ($locked->status !== 'en_attente' || $locked->driver_id !== null) return ['ok' => false, 'status' => 409, 'message' => 'Seule une commande en attente, non attribuée, peut être validée.'];
 
+            // Ne jamais remplacer le lieu de retrait saisi par le client :
+            // il s'agit d'une consigne textuelle, pas d'un point GPS.
+            // La position réelle du livreur servira au suivi après récupération.
             $locked->update([
-                'pickup_address' => 'MA Livraison',
-                'pickup_latitude' => 9.3512777053658,
-                'pickup_longitude' => 2.6290550914044717,
                 'route_distance_km' => $routeDistance,
                 'subtotal' => $productPrice,
                 'gross_delivery_fee' => $gross,
@@ -260,7 +264,9 @@ class AdminController extends Controller
         });
         if (! $result['ok']) return response()->json(['message' => $result['message']], $result['status']);
         return response()->json([
-            'message' => 'Commande validée. Prix du produit et frais de livraison approuvés par l’administrateur enregistrés.',
+            'message' => $productPrice > 0
+                ? 'Commande validée. Prix de la commande et frais de livraison enregistrés.'
+                : 'Récupération de colis validée. Seuls les frais de livraison sont enregistrés.',
             'order' => $result['order'],
             'pricing' => [
                 'route_distance_km' => $routeDistance,
