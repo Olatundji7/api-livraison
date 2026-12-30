@@ -25,3 +25,20 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Sauvegardes et archives
+*.sql
+*.zip
+*.bak
+
+# Laravel cache généré
+/bootstrap/cache/*.php
+
+# Fichiers sensibles
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
